@@ -12,8 +12,10 @@ Automação gratuita em **Google Apps Script** que todo dia às **06:00** envia 
 ## Como ativar em 3 minutos (100% grátis)
 
 ### 1. Ativar o bot gratuito no WhatsApp (CallMeBot)
-1. Salve o número **`+34 644 71 81 99`** (ou o número oficial atualizado em [callmebot.com/blog/free-api-whatsapp-messages](https://www.callmebot.com/blog/free-api-whatsapp-messages/)) nos contatos do seu celular.
-2. Envie esta mensagem para ele no WhatsApp:
+> **Atenção:** o CallMeBot troca de número periodicamente e às vezes pausa novas vagas (`bot is currently full`). **Sempre** pegue o número oficial atualizado diretamente na página [callmebot.com/blog/free-api-whatsapp-messages](https://www.callmebot.com/blog/free-api-whatsapp-messages/) — nunca use números antigos de tutoriais.
+
+1. Acesse a página oficial do CallMeBot acima e confirme se há um número ativo disponível.
+2. Envie para esse número no WhatsApp:
    ```text
    I allow callmebot to send me messages
    ```
