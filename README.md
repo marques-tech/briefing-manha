@@ -1,36 +1,25 @@
-# Briefing da Manhã Automático (6h no WhatsApp)
+# Briefing da Manhã Automático (6h no Gmail)
 
-Automação gratuita em **Google Apps Script** que todo dia às **06:00** envia no seu **WhatsApp**:
+Automação 100% gratuita em **Google Apps Script** (sem bots externos nem configuração de OAuth) que todo dia às **06:00** envia uma newsletter limpa no seu **Gmail** com:
 
-1. **Prioridades do dia** (geradas com **Gemini 2.5 Flash** opcional ou automaticamente pela agenda + e-mails)
+1. **Prioridades do dia** (com **Gemini 2.5 Flash** opcional ou geradas automaticamente pela sua agenda e e-mails)
 2. **Agenda de hoje** (Google Calendar)
-3. **E-mails importantes não lidos das últimas 24h** (Gmail)
-4. **Notícias mais importantes do dia anterior** nos temas **Tecnologia & IA**, **Brasil & Economia** e **Carreira Tech** (Google News RSS)
+3. **E-mails importantes não lidos das últimas 24h** (com link direto para abrir no Gmail)
+4. **Notícias mais importantes de ontem** nos temas **Tecnologia & IA**, **Brasil & Economia** e **Carreira Tech** (com link clicável)
 
 ---
 
-## Como ativar em 3 minutos (100% grátis)
+## Como ativar em 1 minuto
 
-### 1. Ativar o bot gratuito no WhatsApp (CallMeBot)
-> **Atenção:** o CallMeBot troca de número periodicamente e às vezes pausa novas vagas (`bot is currently full`). **Sempre** pegue o número oficial atualizado diretamente na página [callmebot.com/blog/free-api-whatsapp-messages](https://www.callmebot.com/blog/free-api-whatsapp-messages/) — nunca use números antigos de tutoriais.
-
-1. Acesse a página oficial do CallMeBot acima e confirme se há um número ativo disponível.
-2. Envie para esse número no WhatsApp:
-   ```text
-   I allow callmebot to send me messages
-   ```
-3. Em poucos segundos ele vai responder com a sua **`apikey`**.
-
-### 2. Colar o código no Google Apps Script
 1. Acesse [script.google.com](https://script.google.com) e clique em **Novo projeto**.
-2. Apague o código inicial e cole todo o conteúdo do arquivo [`Code.gs`](./Code.gs).
-3. Salve (`Ctrl + S`).
+2. Apague o código inicial, cole todo o conteúdo de [`Code.gs`](./Code.gs) e salve (`Ctrl + S`).
+3. No seletor de funções no topo, escolha **`testarAgora`** e clique em **Executar**.
+   - Na primeira vez, clique em **Revisar permissões** → escolha sua conta Google → **Avançado** → **Acessar projeto (não seguro)** → **Permitir**. *(Esse aviso aparece só porque o script é seu mesmo, não publicado na loja do Google).*
+   - Em poucos segundos, o briefing já chega na sua caixa de entrada do Gmail!
+4. Agora selecione **`instalarGatilho6h`** e clique em **Executar** uma única vez.
+   - Pronto! Todo dia às **06:00** o briefing chega automaticamente no seu Gmail.
 
-### 3. Configurar, testar e agendar às 6h
-1. Na função `configurarCredenciais()`, preencha:
-   - `WHATSAPP_PHONE`: seu número com DDI + DDD (ex.: `5511999998888`)
-   - `CALLMEBOT_APIKEY`: a chave que o CallMeBot respondeu
-   - `GEMINI_API_KEY` *(opcional)*: chave gratuita do [Google AI Studio](https://aistudio.google.com/apikey) para a IA montar prioridades mais inteligentes
-2. No seletor de funções do topo, escolha **`configurarCredenciais`** e clique em **Executar** (aceite as permissões do Google Calendar e Gmail).
-3. Escolha **`testarAgora`** e clique em **Executar** — o briefing deve chegar no seu WhatsApp em segundos!
-4. Escolha **`instalarGatilho6h`** e clique em **Executar** uma única vez. Pronto: a partir de amanhã às **06:00** chega automaticamente todo dia!
+### Opcional: ativar prioridades com Gemini IA
+Se quiser que a IA do Google analise sua agenda e e-mails para sugerir as prioridades:
+1. Gere uma chave gratuita em [aistudio.google.com/apikey](https://aistudio.google.com/apikey).
+2. Cole na função `configurarGeminiKey()` em `Code.gs` e execute-a uma vez.

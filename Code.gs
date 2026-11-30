@@ -1,17 +1,20 @@
 /**
- * Briefing da Manhã Automático às 6h (WhatsApp + Google Calendar + Gmail + Notícias + Gemini IA)
+ * Briefing da Manhã Automático às 6h no Gmail
+ * (Google Calendar + Gmail + Notícias de ontem + Prioridades do dia + Gemini IA opcional)
  *
- * Como configurar (3 passos):
- * 1. Preencha suas credenciais em `configurarCredenciais()` e execute-a uma vez.
- * 2. Execute `testarAgora()` para aprovar as permissões e receber um briefing de teste no WhatsApp.
- * 3. Execute `instalarGatilho6h()` uma vez para agendar o envio automático todo dia às 6h.
+ * Como ativar (2 passos — zero configuração externa!):
+ * 1. Selecione `testarAgora` no menu superior e clique em Executar (aceite as permissões do Google).
+ *    O briefing já vai chegar na sua caixa de entrada em segundos!
+ * 2. Selecione `instalarGatilho6h` e clique em Executar uma única vez.
+ *    Pronto: todo dia às 06:00 chega automaticamente no seu Gmail!
  */
 
 const CONFIG = {
   TIMEZONE: 'America/Sao_Paulo',
-  MAX_EMAILS: 5,
-  MAX_NOTICIAS_POR_TEMA: 2,
-  ENVIAR_COPIA_EMAIL: false, // mude para true se quiser também receber uma cópia no Gmail
+  MAX_EMAILS: 6,
+  MAX_NOTICIAS_POR_TEMA: 3,
+  // Deixe vazio '' para enviar para a própria conta do Google que está rodando o script
+  EMAIL_DESTINO: '',
   TEMAS_NOTICIAS: [
     {
       nome: 'Tecnologia & IA',
@@ -29,35 +32,16 @@ const CONFIG = {
 };
 
 /**
- * PASSO 1: Preencha seus dados abaixo e execute esta função UMA vez.
- * Depois, apague os valores do código se quiser (eles ficam salvos nas Propriedades do Script).
- */
-function configurarCredenciais() {
-  const props = PropertiesService.getScriptProperties();
-  props.setProperties({
-    // Seu número com DDI + DDD, só números (ex: 5511999998888)
-    WHATSAPP_PHONE: '5511999998888',
-    // Chave recebida do CallMeBot no WhatsApp
-    CALLMEBOT_APIKEY: 'SUA_CHAVE_CALLMEBOT',
-    // Opcional: chave gratuita do Google AI Studio (https://aistudio.google.com/apikey)
-    // Se deixar vazio '', o script gera as prioridades automaticamente sem IA.
-    GEMINI_API_KEY: '',
-  });
-  Logger.log('Credenciais salvas com sucesso nas Propriedades do Script!');
-}
-
-/**
- * PASSO 2: Execute para testar imediatamente o envio do briefing no seu WhatsApp.
+ * PASSO 1: Execute para testar imediatamente e receber o briefing no seu Gmail.
  */
 function testarAgora() {
   enviarBriefingDaManha();
 }
 
 /**
- * PASSO 3: Execute UMA vez para agendar o disparo diário às 6h da manhã.
+ * PASSO 2: Execute UMA vez para agendar o envio automático todo dia às 6h.
  */
 function instalarGatilho6h() {
-  // Remove gatilhos antigos da mesma função para evitar duplicidade
   ScriptApp.getProjectTriggers().forEach((trigger) => {
     if (trigger.getHandlerFunction() === 'enviarBriefingDaManha') {
       ScriptApp.deleteTrigger(trigger);
@@ -72,7 +56,20 @@ function instalarGatilho6h() {
     .inTimezone(CONFIG.TIMEZONE)
     .create();
 
-  Logger.log('Gatilho criado! Seu briefing será enviado todo dia às 06:00.');
+  Logger.log('Gatilho instalado! O briefing será enviado todo dia às 06:00 no seu Gmail.');
+}
+
+/**
+ * OPCIONAL: Salve uma chave gratuita do Google Gemini (https://aistudio.google.com/apikey)
+ * para gerar prioridades ainda mais inteligentes com IA.
+ */
+function configurarGeminiKey() {
+  const apiKey = 'COLE_SUA_GEMINI_API_KEY_AQUI';
+  if (!apiKey || apiKey === 'COLE_SUA_GEMINI_API_KEY_AQUI') {
+    throw new Error('Substitua COLE_SUA_GEMINI_API_KEY_AQUI pela sua chave do Google AI Studio.');
+  }
+  PropertiesService.getScriptProperties().setProperty('GEMINI_API_KEY', apiKey.trim());
+  Logger.log('GEMINI_API_KEY salva com sucesso!');
 }
 
 /**
@@ -87,14 +84,18 @@ function enviarBriefingDaManha() {
   const emails = buscarEmailsImportantes_();
   const noticias = buscarNoticiasDiaAnterior_();
 
-  const props = PropertiesService.getScriptProperties();
-  const geminiKey = (props.getProperty('GEMINI_API_KEY') || '').trim();
-
+  const geminiKey = (PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY') || '').trim();
   const prioridades = geminiKey
     ? gerarPrioridadesComGemini_(geminiKey, eventos, emails, noticias)
     : gerarPrioridadesLocais_(eventos, emails);
 
-  const mensagem = montarMensagemWhatsApp_({
+  const destino = (CONFIG.EMAIL_DESTINO || Session.getActiveUser().getEmail()).trim();
+  if (!destino) {
+    throw new Error('Não foi possível identificar seu e-mail. Preencha CONFIG.EMAIL_DESTINO.');
+  }
+
+  const assunto = `☀️ Briefing da Manhã — ${diaSemana}, ${dataFormatada}`;
+  const htmlBody = montarHtmlEmail_({
     diaSemana,
     dataFormatada,
     eventos,
@@ -103,61 +104,53 @@ function enviarBriefingDaManha() {
     prioridades,
     usouIA: Boolean(geminiKey),
   });
+  const plainBody = montarTextoSimples_({
+    diaSemana,
+    dataFormatada,
+    eventos,
+    emails,
+    noticias,
+    prioridades,
+  });
 
-  enviarWhatsApp_(mensagem);
+  GmailApp.sendEmail(destino, assunto, plainBody, {
+    htmlBody,
+    name: 'Briefing da Manhã',
+  });
 
-  if (CONFIG.ENVIAR_COPIA_EMAIL) {
-    const meuEmail = Session.getActiveUser().getEmail();
-    if (meuEmail) {
-      GmailApp.sendEmail(meuEmail, `Briefing da Manhã — ${dataFormatada}`, mensagem);
-    }
-  }
+  Logger.log(`Briefing enviado com sucesso para ${destino}!`);
 }
 
-/**
- * Busca compromissos de hoje no Google Calendar principal.
- */
 function buscarAgendaDeHoje_(hoje) {
   const cal = CalendarApp.getDefaultCalendar();
-  const eventos = cal.getEventsForDay(hoje);
-
-  return eventos.map((ev) => {
-    const inicio = ev.isAllDayEvent()
+  return cal.getEventsForDay(hoje).map((ev) => {
+    const horario = ev.isAllDayEvent()
       ? 'Dia inteiro'
-      : Utilities.formatDate(ev.getStartTime(), CONFIG.TIMEZONE, 'HH:mm');
-    const fim = ev.isAllDayEvent()
-      ? ''
-      : Utilities.formatDate(ev.getEndTime(), CONFIG.TIMEZONE, 'HH:mm');
-
+      : `${Utilities.formatDate(ev.getStartTime(), CONFIG.TIMEZONE, 'HH:mm')} – ${Utilities.formatDate(ev.getEndTime(), CONFIG.TIMEZONE, 'HH:mm')}`;
     return {
-      horario: fim ? `${inicio}-${fim}` : inicio,
+      horario,
       titulo: ev.getTitle() || '(Sem título)',
       local: ev.getLocation() || '',
     };
   });
 }
 
-/**
- * Busca e-mails importantes ou com estrela das últimas 24 horas no Gmail.
- */
 function buscarEmailsImportantes_() {
   const query = 'is:unread (is:important OR is:starred) newer_than:1d -category:promotions -category:social';
   const threads = GmailApp.search(query, 0, CONFIG.MAX_EMAILS);
 
   return threads.map((thread) => {
     const msg = thread.getMessages()[thread.getMessageCount() - 1];
-    const remetenteLimpo = msg.getFrom().replace(/<.*?>/g, '').replace(/"/g, '').trim();
+    const remetente = msg.getFrom().replace(/<.*?>/g, '').replace(/"/g, '').trim();
     return {
-      remetente: remetenteLimpo.slice(0, 32),
-      assunto: (msg.getSubject() || '(Sem assunto)').slice(0, 75),
-      trecho: (msg.getPlainBody() || '').replace(/\s+/g, ' ').trim().slice(0, 90),
+      remetente: remetente.slice(0, 40),
+      assunto: (msg.getSubject() || '(Sem assunto)').slice(0, 95),
+      trecho: (msg.getPlainBody() || '').replace(/\s+/g, ' ').trim().slice(0, 110),
+      link: thread.getPermalink(),
     };
   });
 }
 
-/**
- * Busca as principais notícias das últimas 24h via Google News RSS (PT-BR).
- */
 function buscarNoticiasDiaAnterior_() {
   return CONFIG.TEMAS_NOTICIAS.map((tema) => {
     const q = encodeURIComponent(`${tema.query} when:1d`);
@@ -165,63 +158,58 @@ function buscarNoticiasDiaAnterior_() {
 
     try {
       const resp = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
-      if (resp.getResponseCode() !== 200) {
-        return { tema: tema.nome, manchetes: [] };
-      }
+      if (resp.getResponseCode() !== 200) return { tema: tema.nome, itens: [] };
 
       const xml = XmlService.parse(resp.getContentText());
       const channel = xml.getRootElement().getChild('channel');
       const items = channel ? channel.getChildren('item') : [];
 
-      const manchetes = items.slice(0, CONFIG.MAX_NOTICIAS_POR_TEMA).map((item) => {
-        const rawTitle = item.getChildText('title') || '';
-        // Remove o sufixo " - Nome do Portal" se ficar muito grande, mantendo fonte curta
-        return rawTitle.trim().slice(0, 110);
-      });
+      const itens = items.slice(0, CONFIG.MAX_NOTICIAS_POR_TEMA).map((item) => ({
+        titulo: (item.getChildText('title') || '').trim(),
+        link: (item.getChildText('link') || '').trim(),
+      }));
 
-      return { tema: tema.nome, manchetes };
+      return { tema: tema.nome, itens };
     } catch (e) {
       Logger.log(`Erro ao buscar notícias de ${tema.nome}: ${e}`);
-      return { tema: tema.nome, manchetes: [] };
+      return { tema: tema.nome, itens: [] };
     }
   });
 }
 
-/**
- * Gera Top 3 prioridades do dia usando Gemini 2.5 Flash (opcional).
- */
 function gerarPrioridadesComGemini_(apiKey, eventos, emails, noticias) {
   const prompt = [
     'Você é um assistente pessoal direto e objetivo.',
-    'Com base na agenda de hoje, nos e-mails importantes recebidos e no contexto abaixo, liste EXATAMENTE 3 prioridades curtas e acionáveis para o meu dia (1 linha cada, sem introdução, começando com "1.", "2.", "3.").',
+    'Com base na agenda de hoje, nos e-mails importantes recebidos e nas notícias abaixo, devolva exatamente 3 prioridades curtas e acionáveis para o meu dia, separadas por quebra de linha (sem numeração nem introdução).',
     '',
     `Agenda hoje: ${JSON.stringify(eventos)}`,
-    `E-mails importantes: ${JSON.stringify(emails)}`,
-    `Manchetes relevantes: ${JSON.stringify(noticias)}`,
+    `E-mails importantes: ${JSON.stringify(emails.map((e) => ({ remetente: e.remetente, assunto: e.assunto })))}`,
+    `Notícias: ${JSON.stringify(noticias.map((n) => ({ tema: n.tema, titulos: n.itens.map((i) => i.titulo) })))}`,
   ].join('\n');
 
   const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
 
   try {
-    const response = UrlFetchApp.fetch(url, {
+    const resp = UrlFetchApp.fetch(url, {
       method: 'post',
       contentType: 'application/json',
       muteHttpExceptions: true,
       payload: JSON.stringify({
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.2, maxOutputTokens: 220 },
+        generationConfig: { temperature: 0.2, maxOutputTokens: 240 },
       }),
     });
 
-    if (response.getResponseCode() !== 200) {
-      throw new Error(`HTTP ${response.getResponseCode()}`);
-    }
+    if (resp.getResponseCode() !== 200) throw new Error(`HTTP ${resp.getResponseCode()}`);
+    const data = JSON.parse(resp.getContentText());
+    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    const linhas = text
+      .split('\n')
+      .map((l) => l.replace(/^[\d\-•*.\s]+/, '').trim())
+      .filter(Boolean)
+      .slice(0, 3);
 
-    const json = JSON.parse(response.getContentText());
-    const text = json?.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (text && text.trim()) {
-      return text.trim();
-    }
+    if (linhas.length > 0) return linhas;
   } catch (e) {
     Logger.log(`Fallback para prioridades locais (Gemini erro: ${e})`);
   }
@@ -229,123 +217,149 @@ function gerarPrioridadesComGemini_(apiKey, eventos, emails, noticias) {
   return gerarPrioridadesLocais_(eventos, emails);
 }
 
-/**
- * Gera prioridades automaticamente sem depender de API externa.
- */
 function gerarPrioridadesLocais_(eventos, emails) {
   const lista = [];
-
   if (eventos.length > 0) {
-    lista.push(`1. Preparar-se para: ${eventos[0].titulo} (${eventos[0].horario})`);
+    lista.push(`Preparar-se para: ${eventos[0].titulo} (${eventos[0].horario})`);
   }
   if (emails.length > 0) {
-    lista.push(`2. Responder e-mail de ${emails[0].remetente}: "${emails[0].assunto}"`);
+    lista.push(`Responder e-mail de ${emails[0].remetente}: "${emails[0].assunto}"`);
   }
   if (eventos.length > 1) {
-    lista.push(`${lista.length + 1}. Revisar demais compromissos (${eventos.length} no total hoje)`);
+    lista.push(`Organizar o dia em torno dos ${eventos.length} compromissos agendados`);
   }
+  const padrao = [
+    'Avançar na tarefa principal do Meu Kanban (coluna Doing)',
+    'Completar o check diário no Meus Hábitos',
+    'Reservar 1h de foco profundo sem notificações',
+  ];
   while (lista.length < 3) {
-    const padrao = [
-      'Avançar na tarefa principal do Meu Kanban (coluna Doing)',
-      'Completar o check diário no Meus Hábitos',
-      'Reservar 1h de foco profundo sem interrupções',
-    ];
-    lista.push(`${lista.length + 1}. ${padrao[lista.length]}`);
+    lista.push(padrao[lista.length]);
   }
-
-  return lista.slice(0, 3).join('\n');
+  return lista.slice(0, 3);
 }
 
-/**
- * Formata a mensagem final para leitura rápida no WhatsApp.
- */
-function montarMensagemWhatsApp_({ diaSemana, dataFormatada, eventos, emails, noticias, prioridades, usouIA }) {
-  const partes = [];
+function montarHtmlEmail_({ diaSemana, dataFormatada, eventos, emails, noticias, prioridades, usouIA }) {
+  const esc = (s) =>
+    String(s || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
 
-  partes.push(`☀️ *Bom dia! Briefing — ${diaSemana}, ${dataFormatada}*`);
+  const prioridadesHtml = prioridades
+    .map(
+      (p, i) => `
+      <tr>
+        <td style="padding:8px 0;vertical-align:top;width:26px;font-weight:700;color:#0F766E;">${i + 1}.</td>
+        <td style="padding:8px 0;color:#1C1917;font-size:14px;line-height:1.45;">${esc(p)}</td>
+      </tr>`,
+    )
+    .join('');
 
-  // 1. Prioridades
-  partes.push(`\n🎯 *PRIORIDADES DO DIA*${usouIA ? ' (IA)' : ''}\n${prioridades}`);
+  const agendaHtml =
+    eventos.length === 0
+      ? '<p style="margin:0;color:#78716C;font-size:14px;">Nenhum compromisso agendado para hoje.</p>'
+      : `<table width="100%" cellpadding="0" cellspacing="0">${eventos
+          .map(
+            (ev) => `
+          <tr>
+            <td style="padding:7px 10px 7px 0;white-space:nowrap;font-family:monospace;font-size:13px;color:#0F766E;font-weight:600;vertical-align:top;">${esc(ev.horario)}</td>
+            <td style="padding:7px 0;font-size:14px;color:#1C1917;">
+              <strong>${esc(ev.titulo)}</strong>
+              ${ev.local ? `<div style="font-size:12px;color:#78716C;margin-top:2px;">${esc(ev.local)}</div>` : ''}
+            </td>
+          </tr>`,
+          )
+          .join('')}</table>`;
 
-  // 2. Agenda
-  if (eventos.length === 0) {
-    partes.push('\n📅 *AGENDA DE HOJE*\n• Nenhum compromisso agendado.');
-  } else {
-    const linhasAgenda = eventos.map((e) => `• ${e.horario} — ${e.titulo}`).join('\n');
-    partes.push(`\n📅 *AGENDA DE HOJE*\n${linhasAgenda}`);
-  }
+  const emailsHtml =
+    emails.length === 0
+      ? '<p style="margin:0;color:#78716C;font-size:14px;">Caixa limpa! Nenhum e-mail importante não lido nas últimas 24h.</p>'
+      : emails
+          .map(
+            (m) => `
+          <div style="padding:10px 0;border-bottom:1px solid #EFECE6;">
+            <a href="${esc(m.link)}" style="color:#1C1917;text-decoration:none;font-weight:700;font-size:14px;">${esc(m.assunto)}</a>
+            <div style="font-size:12px;color:#0F766E;margin-top:2px;">${esc(m.remetente)}</div>
+            ${m.trecho ? `<div style="font-size:12.5px;color:#78716C;margin-top:3px;">${esc(m.trecho)}...</div>` : ''}
+          </div>`,
+          )
+          .join('');
 
-  // 3. E-mails importantes
-  if (emails.length === 0) {
-    partes.push('\n📧 *E-MAILS IMPORTANTES (24h)*\n• Caixa limpa! Nenhum e-mail urgente não lido.');
-  } else {
-    const linhasEmails = emails
-      .map((m) => `• *${m.remetente}:* ${m.assunto}`)
-      .join('\n');
-    partes.push(`\n📧 *E-MAILS IMPORTANTES (24h)*\n${linhasEmails}`);
-  }
+  const noticiasHtml = noticias
+    .filter((n) => n.itens.length > 0)
+    .map(
+      (n) => `
+      <div style="margin-bottom:14px;">
+        <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:#0F766E;margin-bottom:6px;">${esc(n.tema)}</div>
+        ${n.itens
+          .map(
+            (item) => `
+          <div style="margin-bottom:6px;font-size:13.5px;line-height:1.4;">
+            • <a href="${esc(item.link)}" style="color:#1C1917;text-decoration:none;">${esc(item.titulo)}</a>
+          </div>`,
+          )
+          .join('')}
+      </div>`,
+    )
+    .join('');
 
-  // 4. Notícias
-  const blocosNoticias = noticias
-    .filter((n) => n.manchetes.length > 0)
-    .map((n) => `_${n.tema}_\n${n.manchetes.map((h) => `• ${h}`).join('\n')}`)
-    .join('\n\n');
+  return `
+  <div style="background:#FAF9F6;padding:24px 12px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+    <div style="max-width:600px;margin:0 auto;background:#FFFFFF;border:1px solid #E7E5E4;border-radius:16px;overflow:hidden;">
+      <div style="background:#1C1917;color:#FAF9F6;padding:22px 24px;">
+        <div style="font-size:12px;letter-spacing:0.06em;text-transform:uppercase;color:#A8A29E;">Briefing da Manhã</div>
+        <h1 style="margin:4px 0 0;font-size:21px;font-weight:700;">Bom dia! ${esc(diaSemana)}, ${esc(dataFormatada)}</h1>
+      </div>
 
-  if (blocosNoticias) {
-    partes.push(`\n📰 *NOTÍCIAS DE ONTEM*\n${blocosNoticias}`);
-  }
+      <div style="padding:22px 24px;">
+        <div style="background:#F0FDFA;border:1px solid #CCFBF1;border-radius:12px;padding:16px 18px;margin-bottom:20px;">
+          <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:#0F766E;margin-bottom:6px;">
+            🎯 Prioridades do Dia ${usouIA ? '· Gemini IA' : ''}
+          </div>
+          <table width="100%" cellpadding="0" cellspacing="0">${prioridadesHtml}</table>
+        </div>
 
-  return partes.join('\n');
+        <div style="margin-bottom:22px;">
+          <h2 style="margin:0 0 10px;font-size:15px;color:#1C1917;border-bottom:1px solid #EFECE6;padding-bottom:6px;">📅 Agenda de Hoje</h2>
+          ${agendaHtml}
+        </div>
+
+        <div style="margin-bottom:22px;">
+          <h2 style="margin:0 0 8px;font-size:15px;color:#1C1917;border-bottom:1px solid #EFECE6;padding-bottom:6px;">📧 E-mails Importantes (24h)</h2>
+          ${emailsHtml}
+        </div>
+
+        <div>
+          <h2 style="margin:0 0 12px;font-size:15px;color:#1C1917;border-bottom:1px solid #EFECE6;padding-bottom:6px;">📰 Notícias de Ontem</h2>
+          ${noticiasHtml || '<p style="margin:0;color:#78716C;font-size:14px;">Sem manchetes carregadas hoje.</p>'}
+        </div>
+      </div>
+    </div>
+  </div>`;
 }
 
-/**
- * Envia a mensagem para o WhatsApp via CallMeBot, dividindo automaticamente se for longa.
- */
-function enviarWhatsApp_(textoCompleto) {
-  const props = PropertiesService.getScriptProperties();
-  const phone = (props.getProperty('WHATSAPP_PHONE') || '').trim();
-  const apikey = (props.getProperty('CALLMEBOT_APIKEY') || '').trim();
-
-  if (!phone || !apikey || apikey === 'SUA_CHAVE_CALLMEBOT') {
-    throw new Error('Configure WHATSAPP_PHONE e CALLMEBOT_APIKEY na função configurarCredenciais() primeiro.');
-  }
-
-  const blocos = dividirMensagem_(textoCompleto, 1300);
-
-  blocos.forEach((bloco, index) => {
-    const url =
-      `https://api.callmebot.com/whatsapp.php?phone=${encodeURIComponent(phone)}` +
-      `&text=${encodeURIComponent(bloco)}` +
-      `&apikey=${encodeURIComponent(apikey)}`;
-
-    const resp = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
-    Logger.log(`Parte ${index + 1}/${blocos.length} enviada — HTTP ${resp.getResponseCode()}`);
-
-    if (index < blocos.length - 1) {
-      Utilities.sleep(1500); // pequena pausa para manter a ordem das mensagens
-    }
-  });
-}
-
-function dividirMensagem_(texto, limite) {
-  if (texto.length <= limite) return [texto];
-  const paragrafos = texto.split('\n\n');
-  const blocos = [];
-  let atual = '';
-
-  for (const p of paragrafos) {
-    if ((atual + '\n\n' + p).length > limite && atual.length > 0) {
-      blocos.push(atual.trim());
-      atual = p;
-    } else {
-      atual = atual ? `${atual}\n\n${p}` : p;
-    }
-  }
-  if (atual.trim()) blocos.push(atual.trim());
-  return blocos;
+function montarTextoSimples_({ diaSemana, dataFormatada, eventos, emails, noticias, prioridades }) {
+  const linhas = [
+    `Bom dia! Briefing — ${diaSemana}, ${dataFormatada}`,
+    '',
+    'PRIORIDADES DO DIA:',
+    ...prioridades.map((p, i) => `${i + 1}. ${p}`),
+    '',
+    'AGENDA DE HOJE:',
+    ...(eventos.length ? eventos.map((e) => `- ${e.horario} | ${e.titulo}`) : ['- Sem compromissos']),
+    '',
+    'E-MAILS IMPORTANTES (24h):',
+    ...(emails.length ? emails.map((m) => `- ${m.remetente}: ${m.assunto}`) : ['- Nenhum e-mail importante não lido']),
+    '',
+    'NOTÍCIAS DE ONTEM:',
+    ...noticias.flatMap((n) => [`[${n.tema}]`, ...n.itens.map((i) => `- ${i.titulo} (${i.link})`)]),
+  ];
+  return linhas.join('\n');
 }
 
 function formatarDiaSemana_(data) {
-  const dias = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+  const dias = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
   return dias[data.getDay()];
 }
