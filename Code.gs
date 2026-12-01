@@ -187,7 +187,7 @@ function gerarPrioridadesComGemini_(apiKey, eventos, emails, noticias) {
     `Notícias: ${JSON.stringify(noticias.map((n) => ({ tema: n.tema, titulos: n.itens.map((i) => i.titulo) })))}`,
   ].join('\n');
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
 
   try {
     const resp = UrlFetchApp.fetch(url, {
